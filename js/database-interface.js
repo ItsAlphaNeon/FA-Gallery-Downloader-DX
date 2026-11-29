@@ -473,6 +473,27 @@ export function getAllUnsavedContent(name) {
   `, ...(name ? [name, name] : []));
 }
 
+/**
+ * Downloaded images the gallery grid shows directly (no FA thumbnail), newest first.
+ * Used to make the grid's small previews.
+ * @returns {Promise<Array>}
+ */
+export function getAllPreviewCandidates() {
+  return db.all(`
+    SELECT account_name, content_name, is_content_saved, thumbnail_name, is_thumbnail_saved
+    FROM subdata
+    WHERE is_content_saved = 1
+    AND account_name IS NOT NULL
+    AND content_name IS NOT NULL
+    AND NOT (is_thumbnail_saved = 1 AND thumbnail_name IS NOT NULL)
+    AND (
+      content_name LIKE '%.png' OR content_name LIKE '%.jpg' OR content_name LIKE '%.jpeg'
+      OR content_name LIKE '%.gif' OR content_name LIKE '%.webp'
+    )
+    ORDER BY id DESC
+  `);
+}
+
 export function getAllUnsavedThumbnails() {
   return db.all(`
     SELECT url, content_url, username, thumbnail_url, account_name

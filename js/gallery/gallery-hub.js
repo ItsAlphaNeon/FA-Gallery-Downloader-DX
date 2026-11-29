@@ -5,6 +5,25 @@ import { CATEGORIES, THEMES, SPECIES, DATE_RANGES, SUBMISSION_TYPES, MATCH_MODES
 const PER_PAGE = [24, 48, 72];
 const allTypes = () => Object.fromEntries(SUBMISSION_TYPES.map(([t]) => [t, true]));
 
+let requestSeq = 0;
+let shownKey = '';
+// The page is about to change: cancel images still downloading for the old one,
+// so they don't hold up the new page's images.
+function stopImageLoads(root) {
+  root?.querySelectorAll?.('.gallery img').forEach((img) => {
+    if (img.complete || !img.getAttribute('src')) return;
+    img.dataset.stoppedSrc = img.getAttribute('src');
+    img.removeAttribute('src');
+  });
+}
+// Tiles that stay on the new page (same submission) keep their element, so give them their image back.
+function restoreImageLoads(root) {
+  root?.querySelectorAll?.('.gallery img[data-stopped-src]').forEach((img) => {
+    if (!img.getAttribute('src')) img.setAttribute('src', img.dataset.stoppedSrc);
+    delete img.dataset.stoppedSrc;
+  });
+}
+
 const TITLES_KEY = 'fa-gdl-show-titles';
 const readTitles = () => { try { return localStorage.getItem(TITLES_KEY) !== '0'; } catch { return true; } };
 
@@ -349,14 +368,23 @@ export default {
         sortOrder: this.sortOrder,
         ratingFilter: this.ratingFilter,
       };
+      const key = JSON.stringify(payload);
+      // Only the newest request may fill the page: when paging quickly, older answers are dropped
+      const seq = ++requestSeq;
+      if (key !== shownKey) stopImageLoads(this.$el);
       try {
-        const results = await window.getGalleryPage(JSON.parse(JSON.stringify(payload)));
+        const results = await window.getGalleryPage(JSON.parse(key));
+        if (seq !== requestSeq) return;
+        shownKey = key;
         this.results = (results || []).map(result => ({
           ...result,
           pretty_name: (result.pretty_username || '').trim() || result.username,
         }));
       } finally {
-        this.loading = false;
+        if (seq === requestSeq) {
+          this.loading = false;
+          this.$nextTick(() => restoreImageLoads(this.$el));
+        }
       }
       if (scroll === true) window.scrollTo(0, 0);
     },

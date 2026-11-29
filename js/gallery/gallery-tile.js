@@ -8,7 +8,7 @@ export default {
       <b><u>
         <a href="#" @click.prevent="loadSubmission" :title="title">
           <div v-if="error" class="gallery-tile__placeholder">⚠ Error!<br>Possibly<br>corrupt file</div>
-          <img v-else-if="isImg" :src="computedImgPath" loading="lazy" alt="" @load="onImgLoad" @error="onError"/>
+          <img v-else-if="isImg" ref="img" :src="computedImgPath" loading="lazy" decoding="async" alt="" @load="onImgLoad" @error="onError"/>
           <div v-else-if="!is_content_saved" class="gallery-tile__placeholder">Not downloaded<br><span>{{fileExtension}}</span></div>
           <div v-else class="gallery-tile__placeholder file-type"><span>{{fileExtension}}</span></div>
         </a>
@@ -20,7 +20,7 @@ export default {
       </figcaption>
     </figure>
   `,
-  props: ['id', 'title', 'username', 'pretty_name', 'account_name', 'content_name', 'date_uploaded', 'uploaded_at', 'is_content_saved', 'thumbnail_name', 'is_thumbnail_saved', 'rating', 'showArtist'],
+  props: ['id', 'title', 'username', 'pretty_name', 'account_name', 'content_name', 'date_uploaded', 'uploaded_at', 'is_content_saved', 'thumbnail_name', 'is_thumbnail_saved', 'preview_name', 'rating', 'showArtist'],
   emits: ['loadSubmission', 'searchUser'],
   data() {
     return {
@@ -32,6 +32,11 @@ export default {
   beforeMount() {
     this.getContentPath();
     this.error = false;
+  },
+  beforeUnmount() {
+    // Leaving the page: stop downloading this image, so the next page's images don't queue behind it
+    const img = this.$refs.img;
+    if (img && !img.complete) img.removeAttribute('src');
   },
   computed: {
     cleanAccountName() {
@@ -56,6 +61,10 @@ export default {
       const account = this.cleanAccountName;
       if (this.thumbnail_name && this.is_thumbnail_saved) {
         return `${base}/${account}/thumbnail/${this.thumbnail_name}`;
+      }
+      // Small pre-made copy of the image (see js/previews.js)
+      if (this.preview_name) {
+        return `${base}/${account}/previews/${encodeURIComponent(this.preview_name)}`;
       }
       return `${base}/${account}/${this.content_name}`;
     },
