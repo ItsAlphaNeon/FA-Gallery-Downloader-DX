@@ -12,6 +12,8 @@ const PORT = 5177;
 process.chdir(REPO);
 const db = await import(new URL('file:///' + path.join(REPO, 'js/database-interface.js').replace(/\\/g, '/')).href);
 await db.init();
+const previews = await import(new URL('file:///' + path.join(REPO, 'js/previews.js').replace(/\\/g, '/')).href);
+const contentDir = path.join(REPO, 'fa_gallery_downloader/downloaded_content');
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.gif': 'image/gif', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.pdf': 'application/pdf', '.txt': 'text/plain' };
 
@@ -48,7 +50,7 @@ http.createServer(async (req, res) => {
       const data = body ? JSON.parse(body) : null;
       let out;
       const which = url.pathname.slice(5);
-      if (which === 'gallery') out = await db.getGalleryPage(data.offset, data.count, data.query, data.sortOrder, data.ratingFilter);
+      if (which === 'gallery') out = await previews.galleryPageWithPreviews(contentDir, data);
       else if (which === 'submission') out = await db.getSubmissionPage(String(data));
       else if (which === 'names') out = { favUsernames: await db.getAllFavUsernames(), usernames: await db.getAllUsernames() };
       res.writeHead(200, { 'content-type': 'application/json' });

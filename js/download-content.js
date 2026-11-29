@@ -3,7 +3,8 @@ import { waitFor, logProgress, stop, getHTML, urlExists, isSiteActive } from './
 import { faRequestHeaders } from './login.js';
 import * as db from './database-interface.js';
 import fs from 'fs-extra';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { queuePreview } from './previews.js';
 import got from 'got';
 import { DOWNLOAD_DIR as downloadDir } from './constants.js';
 import { isFaUrl, safeJoin, sanitizeFileName } from './sanitize.js';
@@ -185,6 +186,11 @@ export async function downloadSpecificContent({ content_url, content_name, accou
   if (!downloadLocation) return console.log(`[Warn] Invalid account folder for: ${content_name}`);
   return downloadSetup({ content_url, content_name, downloadLocation })
     .then(() => db.setContentSaved(content_url))
+    .then((saved) => {
+      // Make the gallery's small preview now, so the grid never has to load the full file
+      queuePreview(resolve(downloadDir), { account_name, content_name, is_content_saved: 1 });
+      return saved;
+    })
     .catch((e) => {
       if (!e) return; // Skip if no real error
       if (/site.down/gi.test(e.message)) {

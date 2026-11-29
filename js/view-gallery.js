@@ -7,7 +7,10 @@ import { handleLogin, username } from './login.js';
 import open from 'open';
 import { pathToFileURL } from 'url';
 import { isSafeExternalUrl, normalizeSubmissionUrl } from './sanitize.js';
+import { galleryPageWithPreviews, startPreviewBackfill } from './previews.js';
+import { DOWNLOAD_DIR } from './constants.js';
 
+const contentDir = resolve(DOWNLOAD_DIR);
 const galleryLink = pathToFileURL(resolve(__dirname, './html/gallery.html')).href;
 const contentPath = pathToFileURL(resolve('file://', '../fa_gallery_downloader/downloaded_content')).href;
 
@@ -48,7 +51,7 @@ export async function initGallery(browser) {
     let result;
     
     if (name === '__getGalleryPageBinding') {
-      result = await db.getGalleryPage(data.offset, data.count, data.query, data.sortOrder, data.ratingFilter);
+      result = await galleryPageWithPreviews(contentDir, data);
     } else if (name === '__getSubmissionPageBinding') {
       result = /^\d+$/.test(String(data)) ? await db.getSubmissionPage(data) : { submission: undefined, comments: [] };
     } else if (name === '__downloadCommentsBinding') {
@@ -116,6 +119,7 @@ export async function initGallery(browser) {
   });
   
   page.on('domcontentloaded', sendData);
+  startPreviewBackfill(contentDir);
   await page.goto(galleryLink);
   page.on('console', msg => {
     const text = msg.text();
