@@ -89,10 +89,30 @@ async function render(source, preview) {
       .resize(PREVIEW_SIZE, PREVIEW_SIZE, { fit: 'inside', withoutEnlargement: true })
       .webp({ quality: 80, effort: 3 })
       .toFile(tmp);
-    await fs.move(tmp, preview, { overwrite: true });
+    await moveIntoPlace(tmp, preview, source);
   } catch (e) {
     await fs.remove(tmp).catch(() => {});
     throw e;
+  }
+}
+
+// Windows refuses to replace a file that is open or being replaced (another process, e.g. the desktop
+// app and the web server, making the same preview at the same time).
+const BUSY = new Set(['EPERM', 'EBUSY', 'EACCES']);
+async function moveIntoPlace(tmp, preview, source) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fs.move(tmp, preview, { overwrite: true });
+    } catch (e) {
+      if (!BUSY.has(e.code)) throw e;
+      // Someone else finished it first
+      if (await isFresh(source, preview)) return;
+      if (attempt >= 2) {
+        e.transient = true;
+        throw e;
+      }
+      await new Promise(r => setTimeout(r, 250 * (attempt + 1)));
+    }
   }
 }
 
@@ -126,7 +146,8 @@ function ensure(source, preview, priority) {
           ok = true;
         }
       } catch (e) {
-        failed.add(preview);
+        // A busy file is tried again next time it's needed; a broken image isn't
+        if (!e.transient) failed.add(preview);
         console.log(`[Warn] Could not make a preview of ${path.basename(source)}: ${e.message}`);
       } finally {
         inFlight.delete(preview);
